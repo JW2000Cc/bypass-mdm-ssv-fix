@@ -352,9 +352,33 @@ select opt in "${options[@]}"; do
 		fi
 
 		# Check if entries already exist to avoid duplicates
-		grep -q "deviceenrollment.apple.com" "$hosts_file" 2>/dev/null || echo "0.0.0.0 deviceenrollment.apple.com" >>"$hosts_file"
-		grep -q "mdmenrollment.apple.com" "$hosts_file" 2>/dev/null || echo "0.0.0.0 mdmenrollment.apple.com" >>"$hosts_file"
-		grep -q "iprofiles.apple.com" "$hosts_file" 2>/dev/null || echo "0.0.0.0 iprofiles.apple.com" >>"$hosts_file"
+		# Extended blocklist: MDM/DEP/ABM enrollment + Apple telemetry endpoints
+		blocked_domains=(
+			# Core MDM/DEP (original 3)
+			"deviceenrollment.apple.com"
+			"mdmenrollment.apple.com"
+			"iprofiles.apple.com"
+			# ABM/ASM enrollment variants
+			"acmdm.apple.com"
+			"axm-adm-enroll.apple.com"
+			"axm-adm-mdm.apple.com"
+			"axm-app.apple.com"
+			"vpp.itunes.apple.com"
+			"ws-ee-maidsvc.icloud.com"
+			# Telemetry / fingerprinting
+			"iadsdk.apple.com"
+			"metrics.apple.com"
+			"metrics.icloud.com"
+			"radarsubmissions.apple.com"
+		)
+		for domain in "${blocked_domains[@]}"; do
+			grep -q "$domain" "$hosts_file" 2>/dev/null || echo "0.0.0.0 $domain" >>"$hosts_file"
+		done
+
+		# Lock hosts file (uchg = user immutable flag)
+		# Prevents macOS updates / Erase Assistant from rewriting it
+		# To unlock later from booted system: sudo chflags nouchg /etc/hosts
+		chflags uchg "$hosts_file" 2>/dev/null && success "Hosts file locked (immutable)" || warn "Could not lock hosts file"
 
 		success "MDM domains blocked in hosts file"
 		echo ""
@@ -383,6 +407,8 @@ select opt in "${options[@]}"; do
 		# Create bypass markers
 		touch "$config_path/.cloudConfigProfileInstalled" 2>/dev/null && success "Created profile installed marker" || warn "Could not create profile marker"
 		touch "$config_path/.cloudConfigRecordNotFound" 2>/dev/null && success "Created record not found marker" || warn "Could not create not found marker"
+		touch "$config_path/.cloudConfigSetupHidden" 2>/dev/null && success "Setup hidden marker set" || warn "Could not set hidden marker"
+		touch "$config_path/.cloudConfigSetupSkip" 2>/dev/null && success "Setup skip marker set" || warn "Could not set skip marker"
 
 		echo ""
 		echo -e "${GRN}╔═══════════════════════════════════════════════╗${NC}"
